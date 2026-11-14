@@ -40,7 +40,7 @@ docker run --rm -p 8080:8080 -v "$PWD:/repo" -v codist-data:/data \
 ```
 
 Then open http://localhost:8080. The container reaches Ollama on your machine at `host.docker.internal:11434`; set
-`-e CODIST_MODEL_URL=...` for another address. Pin a version with `ghcr.io/abxengg/codist:0.5.1`.
+`-e CODIST_MODEL_URL=...` for another address. To open it from another machine by name, add `-e CODIST_HOSTS=that-name`. Pin a version with `ghcr.io/abxengg/codist:0.5.1`.
 
 **With Go** 1.26 or later:
 
@@ -113,6 +113,11 @@ behaviour = false        -- run changed methods before and after each recent com
 ```
 
 The file is Lua, so a team can compute values instead of copying them; it runs with no file, network or OS access.
+
+The file comes with the repository, so two settings in it wait for your word: `behaviour = true`, which runs the
+repository's code, and a `model.url` on another machine, which sends your code there. Codist says so when it
+starts. To agree for a repository, run `codist trust` in it once; Codist remembers it in its data folder. The
+environment variables below are yours, so they need no trust.
 Environment variables override it for one run:
 
 | Variable | Meaning |
@@ -123,8 +128,13 @@ Environment variables override it for one run:
 | `CODIST_HISTORY` | how many recent commits the model reads; 0 for all |
 | `CODIST_BEHAVIOUR=1` | turn on running changed methods (see below) |
 | `CODIST_DATA_DIR` | where Codist keeps its data (default `~/.codist`) |
+| `CODIST_HOSTS` | extra host names the pages may reach Codist by, separated by commas (see below) |
 | `CODIST_LOG` | how much it logs: `debug`, `info` (default), `warn` or `error` |
 | `CODIST_LOG_JSON=1` | log one JSON object per line, for log tools |
+
+Codist has no login, so it only answers pages opened as `localhost` or `127.0.0.1`, and refuses requests that come
+through another website. To open it by another name, such as a machine on your network, name it:
+`CODIST_HOSTS=devbox.local codist`. This setting is read from the environment only, never from the repository.
 
 ### Your team's rules
 
@@ -160,10 +170,14 @@ The branch picker in the top bar shows any branch, read from git, without changi
 
 ## Behaviour: running the changed code (optional)
 
-Turn it on per repository with `behaviour = true` in `.codist/config.lua`, or `CODIST_BEHAVIOUR=1` for one run. It
+Turn it on per repository with `behaviour = true` in `.codist/config.lua` and `codist trust` (once, see
+[Settings](#4-settings)), or `CODIST_BEHAVIOUR=1` for one run. It
 needs a JDK 17 or later (`java` and `javac`) and, for Maven projects, the project's `mvnw` or `mvn`; Gradle is not
 supported yet. It is off by default because it runs your project's code. Codist runs it in a scratch folder with an
 environment cut down to the path, the JDK and the locale, so keys and passwords in your environment do not reach it.
+This is not a sandbox: the code and its Maven build run as you and can read your files, and Maven downloads what
+the project needs the first time (later builds run offline). Turn it on only for code you would build yourself.
+Each commit is built once and the last six builds are kept, so a run of commits builds quickly.
 
 Inputs are standard edge cases for each parameter type, so it finds differences in logic that takes plain values
 best. A service that needs a database or another service is not covered yet.
@@ -181,9 +195,12 @@ have (`ollama list`).
 **macOS says the program cannot be opened**: the installer clears the download mark; if you copied the file by hand,
 run `xattr -d com.apple.quarantine ~/.local/bin/codist`.
 
+**"Codist only answers its own pages"**: you opened it by a name other than `localhost`, or another site tried to
+call it. Open `http://localhost:8080`, or allow the name with `CODIST_HOSTS`.
+
 **Reviews are slow**: that is the model. Use `qwen2.5-coder:7b`, lower `history`, or set `max_files` smaller. Code
 check results show at once either way.
 
 **Start over**: stop Codist and delete `~/.codist/<repo>.db`.
 
-`codist doctor` runs the same checks as the installer at any time.
+`codist doctor` runs the same checks as the installer at any time. A missing model is reported, not an error.
